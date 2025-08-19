@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quantum Gate Playground</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .gate-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .gate-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        #qubit-circle {
+            transition: background 0.5s ease;
+        }
+        /* Simple spinner for loading state */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 4px solid #3498db;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Hide scrollbar for cleaner look */
+        ::-webkit-scrollbar {
+            width: 0;
+            background: transparent;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex items-center justify-center min-h-screen">
+    <div class="w-full max-w-4xl mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-cyan-400">Quantum Gate Playground</h1>
+            <p class="text-gray-400 mt-2 text-lg">Apply gates to a qubit and observe its state.</p>
+        </header>
+
+        <main class="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+            <!-- Left Panel: Qubit Visualization -->
+            <div class="bg-gray-800 p-6 rounded-2xl shadow-2xl border border-gray-700 flex flex-col items-center justify-center aspect-square">
+                <h2 class="text-2xl font-semibold mb-4 text-white">Qubit State</h2>
+                <div id="qubit-visualization" class="w-48 h-48 md:w-64 md:h-64 rounded-full border-4 border-dashed border-gray-600 flex items-center justify-center mb-4">
+                    <div id="qubit-circle" class="w-full h-full rounded-full flex items-center justify-center text-5xl font-bold text-gray-900">
+                        |0⟩
+                    </div>
+                </div>
+                <div class="text-center">
+                    <p class="text-lg font-medium text-gray-300">Measurement Probabilities</p>
+                    <div class="flex justify-center space-x-6 mt-2 text-base">
+                        <p>P(|0⟩): <span id="prob-0" class="font-mono font-bold text-cyan-400">100%</span></p>
+                        <p>P(|1⟩): <span id="prob-1" class="font-mono font-bold text-pink-400">0%</span></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Controls and State Info -->
+            <div class="bg-gray-800 p-6 rounded-2xl shadow-2xl border border-gray-700">
+                <h2 class="text-2xl font-semibold mb-4 text-white">Quantum Gates</h2>
+                <p class="text-gray-400 mb-6">Click a gate to apply it to the qubit. Think of these as "spells" that change the qubit's properties.</p>
+                <div id="gate-controls" class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    <button data-gate="X" class="gate-btn bg-pink-500 hover:bg-pink-600 p-4 rounded-lg text-xl font-bold">X (NOT)</button>
+                    <button data-gate="H" class="gate-btn bg-purple-500 hover:bg-purple-600 p-4 rounded-lg text-xl font-bold">H</button>
+                    <button data-gate="Z" class="gate-btn bg-blue-500 hover:bg-blue-600 p-4 rounded-lg text-xl font-bold">Z</button>
+                    <button data-gate="Y" class="gate-btn bg-green-500 hover:bg-green-600 p-4 rounded-lg text-xl font-bold">Y</button>
+                    <button data-gate="S" class="gate-btn bg-yellow-500 hover:bg-yellow-600 p-4 rounded-lg text-xl font-bold">S</button>
+                    <button data-gate="T" class="gate-btn bg-orange-500 hover:bg-orange-600 p-4 rounded-lg text-xl font-bold">T</button>
+                </div>
+                <button id="reset-btn" class="w-full mt-6 bg-gray-600 hover:bg-gray-500 p-3 rounded-lg text-lg font-bold transition">Reset to |0⟩</button>
+
+                <div class="mt-8 pt-6 border-t border-gray-700">
+                     <h3 class="text-xl font-semibold mb-2 text-white">State Vector</h3>
+                     <div class="bg-gray-900 p-4 rounded-lg text-center mb-4">
+                        <p id="state-vector" class="font-mono text-lg text-teal-300">[1.00 + 0.00i, 0.00 + 0.00i]</p>
+                     </div>
+                </div>
+                
+                <!-- Gemini API Explanation Section -->
+                <div id="gemini-explainer-container" class="mt-4">
+                    <!-- Button will be injected here by JS -->
+                </div>
+                <div id="gemini-explanation" class="hidden mt-4 bg-gray-900 p-4 rounded-lg border border-teal-500">
+                    <div class="flex justify-between items-center mb-2">
+                        <h4 class="text-lg font-semibold text-teal-400">✨ AI Explanation</h4>
+                        <button id="close-explainer-btn" class="text-gray-400 hover:text-white">&times;</button>
+                    </div>
+                    <div id="explanation-content" class="text-gray-300">
+                        <!-- Loading spinner and explanation text will appear here -->
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- Complex Number Library ---
+        // A simple class to handle complex number arithmetic, essential for quantum computing.
+        class Complex {
+            constructor(real, imag) {
+                this.real = real;
+                this.imag = imag;
+            }
+            add(other) {
+                return new Complex(this.real + other.real, this.imag + other.imag);
+            }
+            multiply(other) {
+                const real = this.real * other.real - this.imag * other.imag;
+                const imag = this.real * other.imag + this.imag * other.real;
+                return new Complex(real, imag);
+            }
+            magnitudeSquared() {
+                return this.real * this.real + this.imag * this.imag;
+            }
+            toString() {
+                const realStr = this.real.toFixed(2);
+                const imagStr = this.imag.toFixed(2);
+                if (this.imag >= 0) {
+                    return `${realStr} + ${imagStr}i`;
+                }
+                return `${realStr} - ${Math.abs(imagStr)}i`;
+            }
+        }
+
+        // --- Quantum State and Gates ---
+        let qubitState = [new Complex(1, 0), new Complex(0, 0)]; // Starts in state |0>
+
+        const gates = {
+            X: {
+                matrix: [
+                    [new Complex(0, 0), new Complex(1, 0)],
+                    [new Complex(1, 0), new Complex(0, 0)]
+                ],
+                name: "Pauli-X (or NOT)"
+            },
+            Y: {
+                matrix: [
+                    [new Complex(0, 0), new Complex(0, -1)],
+                    [new Complex(0, 1), new Complex(0, 0)]
+                ],
+                name: "Pauli-Y"
+            },
+            Z: {
+                matrix: [
+                    [new Complex(1, 0), new Complex(0, 0)],
+                    [new Complex(0, 0), new Complex(-1, 0)]
+                ],
+                name: "Pauli-Z"
+            },
+            H: {
+                matrix: [
+                    [new Complex(1 / Math.sqrt(2), 0), new Complex(1 / Math.sqrt(2), 0)],
+                    [new Complex(1 / Math.sqrt(2), 0), new Complex(-1 / Math.sqrt(2), 0)]
+                ],
+                name: "Hadamard"
+            },
+            S: {
+                matrix: [
+                    [new Complex(1, 0), new Complex(0, 0)],
+                    [new Complex(0, 0), new Complex(0, 1)]
+                ],
+                name: "Phase (S)"
+            },
+            T: {
+                matrix: [
+                    [new Complex(1, 0), new Complex(0, 0)],
+                    [new Complex(0, 0), new Complex(Math.cos(Math.PI/4), Math.sin(Math.PI/4))]
+                ],
+                name: "T"
+            }
+        };
+
+        // --- DOM Elements ---
+        const prob0El = document.getElementById('prob-0');
+        const prob1El = document.getElementById('prob-1');
+        const stateVectorEl = document.getElementById('state-vector');
+        const qubitCircleEl = document.getElementById('qubit-circle');
+        const gateControlsEl = document.getElementById('gate-controls');
+        const resetBtn = document.getElementById('reset-btn');
+        const geminiExplainerContainer = document.getElementById('gemini-explainer-container');
+        const geminiExplanationEl = document.getElementById('gemini-explanation');
+        const explanationContentEl = document.getElementById('explanation-content');
+        const closeExplainerBtn = document.getElementById('close-explainer-btn');
+
+        /**
+         * Applies a quantum gate to the current qubit state.
+         * @param {string} gateKey - The key of the gate to apply (e.g., 'X', 'H').
+         */
+        function applyGate(gateKey) {
+            const gate = gates[gateKey];
+            if (!gate) return;
+
+            const gateMatrix = gate.matrix;
+            const [alpha, beta] = qubitState;
+
+            const newAlpha = (gateMatrix[0][0].multiply(alpha)).add(gateMatrix[0][1].multiply(beta));
+            const newBeta = (gateMatrix[1][0].multiply(alpha)).add(gateMatrix[1][1].multiply(beta));
+
+            qubitState = [newAlpha, newBeta];
+            updateUI();
+            updateExplainerButton(gateKey);
+        }
+
+        /**
+         * Updates all UI elements to reflect the current state of the qubit.
+         */
+        function updateUI() {
+            const [alpha, beta] = qubitState;
+            const prob0 = alpha.magnitudeSquared();
+            const prob1 = beta.magnitudeSquared();
+
+            prob0El.textContent = `${(prob0 * 100).toFixed(1)}%`;
+            prob1El.textContent = `${(prob1 * 100).toFixed(1)}%`;
+            stateVectorEl.textContent = `[${alpha.toString()}, ${beta.toString()}]`;
+            updateQubitCircle(prob0, prob1);
+        }
+        
+        /**
+         * Updates the visual representation of the qubit.
+         */
+        function updateQubitCircle(prob0, prob1) {
+            if (prob0 > 0.999) {
+                qubitCircleEl.style.background = 'linear-gradient(to top, #67e8f9, #22d3ee)';
+                qubitCircleEl.textContent = '|0⟩';
+            } else if (prob1 > 0.999) {
+                qubitCircleEl.style.background = 'linear-gradient(to top, #f472b6, #ec4899)';
+                qubitCircleEl.textContent = '|1⟩';
+            } else {
+                const percent0 = Math.round(prob0 * 100);
+                qubitCircleEl.style.background = `linear-gradient(to top, #ec4899 ${100 - percent0}%, #22d3ee ${percent0}%)`;
+                qubitCircleEl.textContent = '|ψ⟩';
+            }
+        }
+
+        /**
+         * Resets the qubit to the initial |0> state and hides the explainer.
+         */
+        function resetState() {
+            qubitState = [new Complex(1, 0), new Complex(0, 0)];
+            updateUI();
+            geminiExplainerContainer.innerHTML = '';
+            geminiExplanationEl.classList.add('hidden');
+        }
+
+        /**
+         * Updates the explainer button to correspond to the last gate applied.
+         * @param {string} gateKey - The key of the gate.
+         */
+        function updateExplainerButton(gateKey) {
+            const gateName = gates[gateKey].name;
+            geminiExplainerContainer.innerHTML = `
+                <button id="get-explanation-btn" data-gate-key="${gateKey}" class="w-full bg-teal-600 hover:bg-teal-500 p-3 rounded-lg text-lg font-bold transition">
+                    ✨ Explain the ${gateName} Gate
+                </button>
+            `;
+            document.getElementById('get-explanation-btn').addEventListener('click', handleExplanationRequest);
+        }
+
+        /**
+         * Handles the click event for the "Get Explanation" button.
+         */
+        async function handleExplanationRequest(event) {
+            const gateKey = event.target.dataset.gateKey;
+            const gateName = gates[gateKey].name;
+            
+            geminiExplanationEl.classList.remove('hidden');
+            explanationContentEl.innerHTML = '<div class="spinner mx-auto"></div>';
+
+            await getGateExplanation(gateName);
+        }
+
+        /**
+         * Fetches an explanation for a quantum gate from the Gemini API.
+         * @param {string} gateName - The name of the gate to explain.
+         */
+        async function getGateExplanation(gateName) {
+            const prompt = `Explain the quantum ${gateName} gate in a simple and fun way for a beginner learning quantum computing. Use an analogy. Keep the explanation under 70 words.`;
+            
+            const apiKey = ""; // This will be handled by the environment
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [{ text: prompt }]
+                }]
+            };
+
+            let retries = 3;
+            let delay = 1000;
+
+            while (retries > 0) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`API request failed with status ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    
+                    if (result.candidates && result.candidates.length > 0 &&
+                        result.candidates[0].content && result.candidates[0].content.parts &&
+                        result.candidates[0].content.parts.length > 0) {
+                        const text = result.candidates[0].content.parts[0].text;
+                        explanationContentEl.innerHTML = text.replace(/\n/g, '<br>');
+                        return; // Success
+                    } else {
+                         throw new Error("Invalid response structure from API.");
+                    }
+                } catch (error) {
+                    console.error("Error fetching explanation:", error);
+                    retries--;
+                    if (retries === 0) {
+                        explanationContentEl.textContent = "Sorry, I couldn't get an explanation right now. Please try again.";
+                    } else {
+                        await new Promise(res => setTimeout(res, delay));
+                        delay *= 2; // Exponential backoff
+                    }
+                }
+            }
+        }
+
+
+        // --- Event Listeners ---
+        gateControlsEl.addEventListener('click', (e) => {
+            if (e.target.tagName === 'BUTTON') {
+                const gateKey = e.target.dataset.gate;
+                applyGate(gateKey);
+            }
+        });
+
+        resetBtn.addEventListener('click', resetState);
+        closeExplainerBtn.addEventListener('click', () => {
+            geminiExplanationEl.classList.add('hidden');
+        });
+
+        // Initial UI setup
+        window.onload = () => {
+            updateUI();
+        };
+    </script>
+</body>
+</html>
